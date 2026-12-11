@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<title>Luz en relief</title>
+<meta name="claude:search" content="Maquette 3D interactive de la vallée de Luz-Saint-Sauveur, en français et en espagnol, construite avec le relief LiDAR et la photo aérienne de l'IGN. On tourne et zoome au doigt, on rejoint le Montijo, le château, le Pont Napoléon ou un sommet, on lit une altitude et on lance un survol. Carte en relief plein écran, proche d'un globe virtuel.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+/* VOICE   accueillant et précis, pour des voyageurs
+   IDEA    le plan-relief : un bloc de montagne découpé, posé devant soi
+   PICTURE la vallée entière, plein écran, à l'échelle vraie
+   COLOUR  ciel d'altitude, ardoise et ocre du livret d'accueil
+   TYPE    Lora + Poppins, comme le livret
+   LAYOUT  relief plein cadre, titre dans le ciel, commandes en bas */
+:root{color-scheme:light;--ink:#2c3a4a;--paper:#fbfaf5;--acc:#9a5c0c}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;overflow:hidden;background:linear-gradient(#6fa3c4,#c4d9e0 48%,#e9ebe2);color:var(--ink);font:16px/1.45 Poppins,"Avenir Next",system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
+button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+#vue{position:absolute;inset:0;touch-action:none}
+#vue canvas{display:block}
+header{background:var(--paper);padding:8px 14px 9px;border-radius:8px;position:absolute;left:16px;top:14px;max-width:calc(100% - 96px);pointer-events:none}
+h1{margin:0;font-family:Lora,Georgia,serif;font-size:clamp(26px,4vw,36px);line-height:1.05;font-weight:700;letter-spacing:-.01em}
+header p{margin:2px 0 0;font-size:14px}
+#lang{position:absolute;right:16px;top:66px;min-height:0;z-index:2}#lang button{border:0;font-weight:600;font-size:14px;min-width:38px}@media(min-width:700px){#lang{top:14px;right:70px}}
+#noms{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.nom{position:absolute;left:0;top:0;padding:0 0 22px;border:0;background:none;pointer-events:auto;white-space:nowrap;font-size:14px;line-height:1.15;will-change:transform}
+.nom span{display:block;padding:4px 7px;background:var(--paper);border-radius:4px;font-weight:700;text-align:center}
+.nom small{font-size:13px;font-weight:400}
+.nom::after{content:"";position:absolute;left:50%;bottom:0;width:2px;height:22px;margin-left:-1px;background:var(--paper)}
+.nom.l span{background:var(--ink);color:#fff}.nom.l::after{background:var(--ink)}
+.nom.m span{background:var(--acc);color:#fff;font-size:16px;padding:6px 11px}.nom.m::after{background:var(--acc)}
+#point{position:absolute;left:0;top:0;pointer-events:none;background:var(--acc);color:#fff;padding:5px 9px;border-radius:4px;font-size:15px;font-weight:700;white-space:nowrap}
+#point::after{content:"";position:absolute;left:50%;top:100%;width:2px;height:16px;margin-left:-1px;background:var(--acc)}
+footer{position:absolute;left:0;right:0;bottom:0;padding:0 0 max(12px,env(safe-area-inset-bottom,0px));pointer-events:none}
+.rang{display:flex;gap:8px;overflow-x:auto;padding:4px 16px;scrollbar-width:none;pointer-events:auto;width:fit-content;max-width:100%}
+.rang::-webkit-scrollbar{display:none}
+.rang button,.seg{flex:none;min-height:44px;border:0;border-radius:8px;background:var(--paper)}
+.rang button{padding:4px 14px;font-weight:600;font-size:15px;white-space:nowrap}
+.rang button:hover{background:#fff}.rang button:active{background:#e4e4da}
+.seg{display:flex;padding:4px}.seg button{min-height:36px;border-radius:6px;background:none}
+.seg button[aria-pressed=true]{background:var(--ink);color:#fff}
+#vol{background:var(--acc);color:#fff}#vol:hover{background:#7d4a08}
+#aide{pointer-events:none;position:absolute;right:16px;top:14px;max-width:min(400px,calc(100% - 32px));z-index:3}
+#aide summary,#aide div{pointer-events:auto}#aide summary{list-style:none;width:44px;height:44px;margin-left:auto;border-radius:22px;background:var(--paper);display:grid;place-items:center;font-weight:800;font-size:20px;cursor:pointer}
+#aide summary::-webkit-details-marker{display:none}
+#aide div{margin-top:8px;padding:14px 18px;background:var(--paper);border-radius:8px;font-size:15px;max-height:calc(100vh - 100px);overflow:auto}
+#aide p{margin:0 0 10px}#aide p:last-child{margin:0}
+#att{position:absolute;inset:0;display:grid;place-content:center;gap:12px;text-align:center;padding:24px;z-index:2}
+#att i{display:block;width:min(280px,70vw);height:6px;border-radius:3px;background:#ffffff90;overflow:hidden;margin:auto}
+#att b{display:block;height:100%;width:0;background:var(--ink)}
+[hidden]{display:none!important}
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lora:wght@700&family=Poppins:wght@400;600;700&display=swap">
+</head><body>
+<div id="vue" aria-label="Maquette 3D de la vallée de Luz"></div>
+<div id="noms"></div><div id="point" hidden></div>
+<header><h1 data-t="titre"></h1><p data-t="sous"></p></header>
+<div class="seg" id="lang" role="group" aria-label="Langue / Idioma"><button id="l-fr" aria-label="Français">FR</button><button id="l-es" aria-label="Español">ES</button></div><details id="aide"><summary aria-label="Aide / Ayuda">?</summary><div id="texte"></div></details>
+<footer>
+<div class="rang"><div class="seg" role="group" aria-label="Habillage"><button id="b-photo" aria-pressed="true" data-t="photo"></button><button id="b-relief" aria-pressed="false" data-t="relief"></button></div><button id="vol" data-t="vol"></button><button id="b-noms" aria-pressed="true" data-t="noms1"></button></div>
+<div class="rang" id="vues"></div></footer>
+<div id="att"><strong id="msg">Chargement de la vallée… / Cargando el valle…</strong><i><b id="jauge"></b></i></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>{
+const $=i=>document.getElementById(i), V3=(x,y,z)=>new THREE.Vector3(x,y,z);
+const CX=453900, CY=6201400, KM=1000;
+const T={fr:{titre:'Luz en relief',sous:'11 × 11 km, hauteurs à l’échelle vraie',photo:'Photo',relief:'Relief',vol:'Survoler',stop:'Arrêter',noms1:'Masquer les noms',noms0:'Afficher les noms',att:'Un instant…',vues:['Vue d’ensemble','Le Montijo','Luz et le château','Pont Napoléon','Luz-Ardiden','Pic d’Ardiden','Vu du ciel'],
+ aide:[['Se déplacer.','Un doigt pour tourner, deux doigts pour zoomer et glisser. À la souris : clic gauche, molette, clic droit.'],['Lire une altitude.','Touchez le terrain. Touchez un nom pour vous en approcher.'],['Relief.','Modèle de terrain LiDAR HD de l’IGN, allégé à 12,5 m pour l’affichage. Il montre le sol seul : maisons, arbres et ponts apparaissent à plat, sur la photo. Les altitudes peuvent différer de quelques mètres des cotes des cartes.'],['Photo.','BD ORTHO de l’IGN, plus fine autour de Luz et de Saint-Sauveur, ombres éclaircies.'],['Sources.','Données © IGN. Cette page ne convient pas pour préparer une course en montagne.']]},
+es:{titre:'Luz en relieve',sous:'11 × 11 km, alturas a escala real',photo:'Foto',relief:'Relieve',vol:'Sobrevolar',stop:'Parar',noms1:'Ocultar nombres',noms0:'Mostrar nombres',att:'Un momento…',vues:['Vista general','Le Montijo','Luz y el castillo','Puente Napoleón','Luz-Ardiden','Pico de Ardiden','Desde el cielo'],
+ aide:[['Moverse.','Un dedo para girar, dos dedos para ampliar y desplazar. Con ratón: clic izquierdo, rueda, clic derecho.'],['Leer una altitud.','Toque el terreno. Toque un nombre para acercarse.'],['Relieve.','Modelo del terreno LiDAR HD del IGN francés, simplificado a 12,5 m. Muestra solo el suelo: casas, árboles y puentes aparecen planos, en la foto. Las altitudes pueden diferir unos metros de las de los mapas.'],['Foto.','BD ORTHO del IGN francés, más detallada en Luz y Saint-Sauveur, con las sombras aclaradas.'],['Fuentes.','Datos © IGN (Francia). Esta página no sirve para preparar una salida de montaña.']]}};
+let LG='fr';try{LG=localStorage.getItem('langue')||((navigator.language||'').startsWith('es')?'es':'fr')}catch(e){}if(!T[LG])LG='fr';
+const por=innerWidth<innerHeight;
+const VUES=[por?[[.6,12.5,-14.5],[-.4,.6,-.6]]:[[2.2,7,-9.6],[-.5,1.1,.1]],
+ [[1.0,1.45,.1],[.02,.76,.94]],
+ por?[[.2,1.75,-2.3],[.68,.8,-.45]]:[[-.35,1.45,-1.35],[.62,.78,-.45]],
+ [[.75,1.2,.35],[.22,.75,1.3]],
+ [[-2.3,2.9,-3.6],[-4.3,1.75,-2.1]],
+ [[-2.2,3.3,1.2],[-4.94,2.75,3.8]],
+ [[-.6,por?26:17,-.5],[-.6,1,-.4]]];
+let R,H16,W,H,ren,scn,cam,ctl,mat,tex={},sale=true,anim=null,vol=null,noms=[],montre=true,pt=null,occ=0;
+// altitude (km) au point (x est, z sud) de la maquette, interpolée
+const alt=(x,z)=>{let u=(x*KM+CX-R.x0)/R.pas,v=(R.y1-(CY-z*KM))/R.pas;
+ if(u<0||v<0||u>W-1||v>H-1)return -1;
+ const i=Math.min(W-2,u|0),j=Math.min(H-2,v|0),a=u-i,b=v-j,q=(m,n)=>H16[n*W+m];
+ return (R.base+((q(i,j)*(1-a)+q(i+1,j)*a)*(1-b)+(q(i,j+1)*(1-a)+q(i+1,j+1)*a)*b)/R.ech)/KM};
+async function lire(url,cb){const r=await fetch(url);if(!r.ok)throw Error(url);
+ if(!r.body||!r.body.getReader){const b=await r.blob();cb(b.size);return b}
+ const g=r.body.getReader(),p=[];for(;;){const{done,value}=await g.read();if(done)break;p.push(value);cb(value.length)}return new Blob(p)}
+const img=b=>new Promise((ok,ko)=>{const i=new Image;i.onload=()=>{const t=new THREE.Texture(i);t.anisotropy=Math.min(8,ren.capabilities.getMaxAnisotropy());t.needsUpdate=true;ok(t)};i.onerror=ko;i.src=URL.createObjectURL(b)});
+const U={dm:{value:null},don:{value:0}};
+function detail(){mat.onBeforeCompile=s=>{s.uniforms.dm=U.dm;s.uniforms.don=U.don;
+ s.vertexShader=s.vertexShader.replace('void main() {','varying vec2 vP;\nvoid main() {\n vP=position.xz;');
+ s.fragmentShader=s.fragmentShader.replace('void main() {','uniform sampler2D dm;uniform float don;varying vec2 vP;\nvoid main() {').replace('#include <map_fragment>',
+ `#include <map_fragment>
+ vec2 q=vec2((vP.x-(${((452850-CX)/KM).toFixed(4)}))/2.7,1.-(vP.y-(${((CY-6202550)/KM).toFixed(4)}))/2.7);
+ vec2 m=min(q,1.-q);float f=don*smoothstep(0.,.06,min(m.x,m.y));
+ vec4 tx=texture2D(dm,clamp(q,0.,1.));diffuseColor.rgb=mix(diffuseColor.rgb,tx.rgb,f);`)}}
+function terrain(){
+ const leger=(navigator.hardwareConcurrency||4)<4?2:1, w=Math.floor((W-1)/leger)+1,h=Math.floor((H-1)/leger)+1;
+ const pos=new Float32Array(w*h*3),uv=new Float32Array(w*h*2),ix=new Uint32Array((w-1)*(h-1)*6);let k=0;
+ for(let j=0;j<h;j++)for(let i=0;i<w;i++){const n=j*w+i,I=i*leger,J=j*leger;
+  pos[n*3]=(R.x0+I*R.pas-CX)/KM;pos[n*3+1]=(R.base+H16[J*W+I]/R.ech)/KM;pos[n*3+2]=(CY-R.y1+J*R.pas)/KM;
+  uv[n*2]=I/(W-1);uv[n*2+1]=1-J/(H-1);
+  if(i<w-1&&j<h-1){ix[k++]=n;ix[k++]=n+w;ix[k++]=n+1;ix[k++]=n+1;ix[k++]=n+w;ix[k++]=n+w+1}}
+ const g=new THREE.BufferGeometry;g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('uv',new THREE.BufferAttribute(uv,2));g.setIndex(new THREE.BufferAttribute(ix,1));
+ scn.add(new THREE.Mesh(g,mat));
+ // flancs du bloc
+ const bord=(ids,c)=>{const p=[],f=[];ids.forEach((n,i)=>{const x=pos[n*3],y=pos[n*3+1],z=pos[n*3+2];p.push(x,y,z,x,.35,z);if(i){const a=i*2;f.push(a-2,a-1,a,a,a-1,a+1)}});
+  const s=new THREE.BufferGeometry;s.setAttribute('position',new THREE.Float32BufferAttribute(p,3));s.setIndex(f);scn.add(new THREE.Mesh(s,new THREE.MeshBasicMaterial({color:c,side:THREE.DoubleSide})))};
+ const A=[...Array(w).keys()],B=[...Array(h).keys()];
+ bord(A,0x6f675c);bord(A.map(i=>(h-1)*w+i),0x857c6e);bord(B.map(j=>j*w),0x5d564d);bord(B.map(j=>j*w+w-1),0x786f62)}
+function libre(a,b){ // rien entre la caméra et le point ?
+ const d=b.clone().sub(a),n=70;for(let i=1;i<n-1;i++){const t=i/n,y=a.y+d.y*t;if(y<alt(a.x+d.x*t,a.z+d.z*t)-.004)return false}return true}
+function placer(){
+ const w=innerWidth,h=innerHeight,pris=[],v=V3(),bas=h-document.querySelector('footer').offsetHeight,f=occ++%3===0||!anim&&!vol;
+ for(const n of noms){if(f)n.vu=libre(cam.position,n.q);
+  v.copy(n.q).project(cam);const x=(v.x+1)/2*w,y=(1-v.y)/2*h,L=n.w,T=n.h;
+  let ok=montre&&n.vu&&v.z<1&&x>L/2&&x<w-L/2&&y-T>70&&y<bas;
+  const r=[x-L/2-3,y-T-2,x+L/2+3,y-16];
+  if(ok&&pris.some(p=>r[0]<p[2]&&r[2]>p[0]&&r[1]<p[3]&&r[3]>p[1]))ok=false;
+  if(ok)pris.push(r);
+  n.e.style.visibility=ok?'visible':'hidden';if(ok)n.e.style.transform=`translate(${x-L/2}px,${y-T}px)`}
+ const P=$('point');if(pt){v.copy(pt).project(cam);P.hidden=v.z>1;P.style.transform=`translate(${(v.x+1)/2*w}px,${(1-v.y)/2*h-16}px) translate(-50%,-100%)`}else P.hidden=true}
+function aller(p,c,ms=1600){stop();const a=cam.position.clone(),b=ctl.target.clone();p=V3(...p);c=V3(...c);
+ if(innerWidth<innerHeight&&0)p.y=0;
+ if(matchMedia('(prefers-reduced-motion:reduce)').matches)ms=1;
+ anim={t0:performance.now(),ms,f:t=>{const e=t*t*(3-2*t);cam.position.lerpVectors(a,p,e);cam.position.y+=Math.sin(Math.PI*t)*.15*Math.min(4,a.distanceTo(p));ctl.target.lerpVectors(b,c,e)}}}
+function stop(){anim=null;if(vol){vol=null;$('vol').textContent=T[LG].vol}}
+function survol(){if(vol)return stop();stop();pt=null;
+ const P=[[-1.4,-5.2,.8],[-.7,-3.6,.5],[.0,-2.2,.45],[.45,-1.4,.4],[.1,-.6,.42],[-.15,.3,.4],[.25,1.0,.38],[.35,2.0,.5],[-.3,2.9,.7],[-1.6,2.2,.8],[-2.6,.6,.7],[-3.0,-.9,.6],[-3.0,-2.6,.8],[-1.5,-3.8,1.6],[1.0,-4.4,2.6]];
+ const C=new THREE.CatmullRomCurve3(P.map(([x,z,d])=>V3(x,alt(x,z)+d,z)),false,'centripetal');
+ const R2=[[0,-2.5],[.4,-1],[.7,-.4],[.75,-.5],[-.1,.7],[.02,.94],[.3,2.2],[-.3,4],[-3,3.6],[-4.9,3.8],[-4.8,1.5],[-4.3,-2],[-4.5,-2.4],[-1.5,0],[0,.5]];
+ const D=new THREE.CatmullRomCurve3(R2.map(([x,z])=>V3(x,alt(x,z)-.05,z)),false,'centripetal');
+ vol={t0:performance.now(),ms:62000,C,D,a:cam.position.clone(),b:ctl.target.clone()};$('vol').textContent=T[LG].stop}
+function boucle(now){requestAnimationFrame(boucle);
+ if(anim){const t=Math.min(1,(now-anim.t0)/anim.ms);anim.f(Math.max(0,t));sale=true;if(t>=1)anim=null}
+ if(vol){const t=Math.min(1,Math.max(0,(now-vol.t0)/vol.ms)),e=Math.min(1,(now-vol.t0)/2500),s=e*e*(3-2*e);
+  cam.position.lerpVectors(vol.a,vol.C.getPoint(t),s);ctl.target.lerpVectors(vol.b,vol.D.getPoint(t),s);sale=true;if(t>=1)stop()}
+ ctl.update();
+ const sol=alt(cam.position.x,cam.position.z)+.04;if(sol>0&&cam.position.y<sol){cam.position.y=sol;cam.lookAt(ctl.target)}
+ if(sale){sale=false;cam.updateMatrixWorld();ren.render(scn,cam);placer()}}
+function taille(){cam.aspect=innerWidth/innerHeight;cam.fov=innerWidth<innerHeight?52:40;cam.updateProjectionMatrix();ren.setSize(innerWidth,innerHeight);sale=true}
+function toucher(e){const v=V3(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2,.5).unproject(cam),d=v.sub(cam.position).normalize(),p=cam.position.clone();
+ pt=null;for(let s=0;s<30;s+=.008){p.addScaledVector(d,.008);const y=alt(p.x,p.z);if(y>0&&p.y<=y){pt=V3(p.x,y,p.z);$('point').textContent=Math.round(y*KM).toLocaleString(LG)+' m';break}}sale=true}
+async function habiller(n){for(const k of['photo','relief'])$('b-'+k).setAttribute('aria-pressed',k===n);
+ if(!tex[n]){$('b-'+n).textContent=T[LG].att;try{tex[n]=await img(await lire(n+'.jpg',()=>{}))}finally{$('b-'+n).textContent=T[LG][n]}}
+ if($('b-'+n).getAttribute('aria-pressed')==='true'){mat.map=tex[n];U.don.value=n==='photo'?1:0;mat.needsUpdate=true;sale=true}}
+(async()=>{try{
+ ren=new THREE.WebGLRenderer({antialias:true,alpha:true,powerPreference:'high-performance'});ren.setPixelRatio(Math.min(2,devicePixelRatio||1));$('vue').appendChild(ren.domElement);
+ scn=new THREE.Scene;cam=new THREE.PerspectiveCamera(40,1,.02,80);mat=new THREE.MeshBasicMaterial({color:0xffffff});
+ let lu=0;const tot=8369889,cb=n=>{lu+=n;$('jauge').style.width=Math.min(100,lu/tot*100)+'%'};
+ const[j,p,dt]=await Promise.all([lire('relief.json',cb),lire('photo.jpg',cb),lire('luz.jpg',cb)]);
+ 
+ R=JSON.parse(await j.text());W=R.w;H=R.h;const s=atob(R.data),b=new Uint8Array(s.length);for(let i=0;i<s.length;i++)b[i]=s.charCodeAt(i);H16=new Uint16Array(b.buffer);delete R.data;
+ tex.photo=await img(p);mat.map=tex.photo;U.dm.value=await img(dt);U.don.value=1;detail();terrain();
+ ctl=new THREE.OrbitControls(cam,ren.domElement);Object.assign(ctl,{enableDamping:true,dampingFactor:.08,minDistance:.25,maxDistance:20,maxPolarAngle:1.62,rotateSpeed:.6,zoomSpeed:.9});
+ ctl.addEventListener('change',()=>sale=true);ctl.addEventListener('start',stop);
+ noms=R.lieux.sort((a,b)=>a.p-b.p).map(l=>{const e=document.createElement('button'),c=document.createElement('span');e.className='nom '+l.k;c.textContent=l[LG==='es'?'e':'n'];
+  if(l.a){const m=document.createElement('small');m.textContent=' '+l.z.toLocaleString(LG)+' m';c.append(m)}
+  e.append(c);$('noms').append(e);const x=(l.x-CX)/KM,z=(CY-l.y)/KM,q=V3(x,Math.max(alt(x,z),l.z/KM)+.008,z);
+  e.onclick=()=>{const d=cam.position.clone().sub(q);d.y=0;d.normalize().multiplyScalar(1.5);const y=Math.max(q.y+.6,alt(q.x+d.x,q.z+d.z)+.15);pt=null;aller([q.x+d.x,y,q.z+d.z],q.toArray())};
+  return{e,q,l,t:c.firstChild,vu:true,w:0,h:0}});
+ const mesurer=()=>{for(const n of noms){n.w=n.e.offsetWidth;n.h=n.e.offsetHeight}sale=true};mesurer();if(document.fonts)document.fonts.ready.then(mesurer);
+ VUES.forEach((v,i)=>{const b=document.createElement('button');b.onclick=()=>{pt=null;aller(...v)};$('vues').append(b)});
+ const langue=g=>{LG=g;try{localStorage.setItem('langue',g)}catch(e){}const t=T[g];document.documentElement.lang=g;document.title=t.titre;
+  document.querySelectorAll('[data-t]').forEach(e=>e.textContent=t[e.dataset.t]);$('b-noms').textContent=montre?t.noms1:t.noms0;if(vol)$('vol').textContent=t.stop;
+  [...$('vues').children].forEach((b,i)=>b.textContent=t.vues[i]);$('texte').replaceChildren(...t.aide.map(([a,b])=>{const p=document.createElement('p'),s=document.createElement('strong');s.textContent=a+' ';p.append(s,b);return p}));
+  for(const k of['fr','es'])$('l-'+k).setAttribute('aria-pressed',k===g);
+  for(const n of noms){n.t.textContent=n.l[g==='es'?'e':'n']}pt=null;mesurer()};
+ $('l-fr').onclick=()=>langue('fr');$('l-es').onclick=()=>langue('es');langue(LG);
+ $('b-photo').onclick=()=>habiller('photo');$('b-relief').onclick=()=>habiller('relief').catch(()=>habiller('photo'));$('vol').onclick=survol;
+ $('b-noms').onclick=()=>{montre=!montre;$('b-noms').textContent=montre?T[LG].noms1:T[LG].noms0;$('b-noms').setAttribute('aria-pressed',montre);sale=true};
+ let d0=null;ren.domElement.addEventListener('pointerdown',e=>{d0=e.isPrimary?[e.clientX,e.clientY,e.timeStamp]:null;$('aide').open=false});
+ ren.domElement.addEventListener('pointerup',e=>{if(d0&&Math.hypot(e.clientX-d0[0],e.clientY-d0[1])<8&&e.timeStamp-d0[2]<400)toucher(e);d0=null});
+ addEventListener('resize',taille);taille();
+ const[a,c]=VUES[0];cam.position.set(...a);ctl.target.set(...c);
+ $('att').hidden=true;requestAnimationFrame(boucle);window.__pret=true;
+}catch(e){console.error(e);$('jauge').parentNode.hidden=true;$('msg').textContent='La maquette n’a pas pu se charger. Rechargez la page, ou essayez un appareil plus récent. / No se pudo cargar el mapa. Recargue la página o pruebe con un dispositivo más reciente.'}})();
+}</script></body></html>
